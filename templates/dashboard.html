@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Anonymous ward-level outbreak surveillance dashboard for MediPredict.">
+  <meta name="theme-color" content="#0f766e">
+  <title>MediPredict | Regional Outbreak Watch</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230f766e'/><path d='M27 13h10v14h14v10H37v14H27V37H13V27h14z' fill='white'/></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .dash-main { padding: 40px 0 80px; }
+    .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 26px; }
+    .dash-head h1 { font-family: var(--font-display); font-size: clamp(28px, 3.4vw, 40px); line-height: 1.1; margin: 8px 0 10px; letter-spacing: -0.02em; }
+    .dash-head p { color: var(--muted); font-size: 14px; max-width: 620px; margin: 0; }
+    .dash-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .dash-actions form { margin: 0; }
+    .dash-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 30px; }
+    .dash-stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 18px; box-shadow: var(--shadow-sm); }
+    .dash-stat span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 650; }
+    .dash-stat strong { display: block; margin-top: 6px; font-family: var(--font-display); font-size: 26px; line-height: 1.1; color: var(--ink); }
+    .dash-stat small { color: var(--muted); font-size: 12px; }
+    .dash-section { margin-bottom: 34px; }
+    .dash-section > h2 { font-family: var(--font-display); font-size: 21px; letter-spacing: -0.01em; margin: 0 0 4px; }
+    .dash-sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    .dash-alerts { display: grid; gap: 12px; }
+    .alert-card { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border-radius: 14px; background: var(--danger-soft); border: 1px solid var(--danger-line); color: #8a3d12; }
+    .alert-card .alert-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger-strong); box-shadow: 0 0 0 4px rgba(194, 65, 12, 0.16); flex: 0 0 auto; }
+    .alert-card strong { display: block; font-size: 15px; }
+    .alert-card p { margin: 2px 0 0; font-size: 12.5px; opacity: 0.82; }
+    .alert-numbers { margin-left: auto; display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; }
+    .alert-numbers .z { font-family: var(--font-display); }
+    .dash-empty { padding: 18px 20px; border-radius: 14px; background: var(--primary-soft); border: 1px solid var(--line-strong); color: var(--primary-deep); font-size: 13.5px; }
+    .region-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); margin-bottom: 16px; overflow: hidden; }
+    .region-card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--surface-soft); flex-wrap: wrap; }
+    .region-card-head h3 { margin: 0; font-size: 15.5px; }
+    .region-card-head span { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    .region-total { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--primary-dark); }
+    .region-total small { font-family: var(--font); font-size: 11px; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; }
+    .dash-table-wrap { overflow-x: auto; }
+    .dash-table-wrap table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+    .dash-table-wrap th { text-align: left; padding: 11px 18px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); border-bottom: 1px solid var(--line); font-weight: 700; white-space: nowrap; }
+    .dash-table-wrap td { padding: 11px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    .dash-table-wrap tr:last-child td { border-bottom: 0; }
+    .dash-table-wrap .num { font-variant-numeric: tabular-nums; text-align: right; }
+    .dash-table-wrap tr.is-alert td { background: #fff7f3; }
+    .dash-table-wrap tr.is-watch td { background: #fffcf2; }
+    .trend-bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
+    .trend-bars span { display: block; width: 8px; min-height: 4px; border-radius: 2px; background: var(--teal); opacity: 0.75; }
+    .is-alert .trend-bars span { background: var(--danger-strong); opacity: 0.85; }
+    .is-watch .trend-bars span { background: #d9a21a; }
+    .status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .status-alert { background: var(--danger-soft); color: var(--danger-strong); border: 1px solid var(--danger-line); }
+    .status-watch { background: var(--warning-soft); color: #8a5a09; border: 1px solid var(--warning-line); }
+    .status-normal { background: var(--primary-soft); color: var(--primary-dark); border: 1px solid var(--line-strong); }
+    .dash-how { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 24px; box-shadow: var(--shadow-sm); }
+    .dash-how h2 { font-family: var(--font-display); font-size: 19px; margin: 0 0 10px; }
+    .dash-how ol { margin: 0 0 14px; padding-left: 20px; color: var(--ink-soft); font-size: 13.5px; line-height: 1.75; }
+    .dash-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .dash-note .icon { width: 16px; height: 16px; margin-top: 2px; flex: 0 0 auto; color: var(--primary); }
+    @media (max-width: 900px) { .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .dash-stats { grid-template-columns: 1fr; } .alert-numbers { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true">
+    <symbol id="icon-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4.1 12 2.3-6H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3.5 21 20H3L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="17" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v6c0 4.6-3.4 7.8-8 9-4.6-1.2-8-4.4-8-9V6l8-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.7 12 2.2 2.2 4.4-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18l-1.8-5.4-5.7-1.8L10.2 9 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="site-header is-scrolled">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="MediPredict home">
+        <span class="brand-mark"><svg class="icon"><use href="#icon-pulse"></use></svg></span>
+        <span class="brand-text">Medi<span>Predict</span><small>outbreak watch</small></span>
+      </a>
+      <a class="btn btn-small btn-primary" href="{{ url_for('home') }}#checker">
+        Symptom checker <svg class="icon"><use href="#icon-arrow"></use></svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="container dash-main">
+    <div class="dash-head">
+      <div>
+        <span class="eyebrow"><svg class="icon"><use href="#icon-pulse"></use></svg> Syndromic surveillance</span>
+        <h1>Regional outbreak watch</h1>
+        <p>Anonymous, ward-level signal built from symptom-checker predictions. Each ward is compared against its own recent baseline, so a local surge stands out from normal seasonal noise.</p>
+      </div>
+      <div class="dash-actions">
+        <form method="post" action="{{ url_for('dashboard_seed') }}">
+          <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#icon-spark"></use></svg> Load demo outbreak</button>
+        </form>
+        <form method="post" action="{{ url_for('dashboard_reset') }}">
+          <button class="btn btn-quiet" type="submit"><svg class="icon"><use href="#icon-refresh"></use></svg> Clear data</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="dash-stats">
+      <div class="dash-stat">
+        <span>Anonymous predictions</span>
+        <strong>{{ "{:,}".format(data.total_predictions) }}</strong>
+        <small>stored without personal data</small>
+      </div>
+      <div class="dash-stat">
+        <span>Wards monitored</span>
+        <strong>{{ data.regions|length }}</strong>
+        <small>compared to their own baseline</small>
+      </div>
+      <div class="dash-stat">
+        <span>Active alerts</span>
+        <strong>{{ data.alerts|length }}</strong>
+        <small>z &ge; {{ data.z_threshold }} and &ge; {{ data.min_cases }} cases</small>
+      </div>
+      <div class="dash-stat">
+        <span>Detection window</span>
+        <strong>{{ data.window_days }}d</strong>
+        <small>vs previous {{ data.baseline_weeks }} weeks</small>
+      </div>
+    </div>
+
+    <section class="dash-section">
+      <h2>Active alerts</h2>
+      <p class="dash-sub">Conditions running far above their own ward baseline in the last {{ data.window_days }} days.</p>
+      {% if data.alerts %}
+      <div class="dash-alerts">
+        {% for alert in data.alerts %}
+        <article class="alert-card">
+          <span class="alert-dot"></span>
+          <div>
+            <strong>{{ alert.disease }}</strong>
+            <p>{{ alert.region_label }} ({{ alert.region }})</p>
+          </div>
+          <div class="alert-numbers">
+            <span>{{ alert.current }} cases / {{ data.window_days }}d</span>
+            <span>baseline {{ "%.1f"|format(alert.baseline_mean) }}/week</span>
+            <span class="z">z = {{ "%.1f"|format(alert.z_score) }}</span>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="dash-empty">No active alerts. All wards are within their normal range.</div>
+      {% endif %}
+    </section>
+
+    <section class="dash-section">
+      <h2>Ward breakdown</h2>
+      <p class="dash-sub">
+        Alerts also adjust the prediction model for that ward (regional prior), so local cases are ranked with local context.
+      </p>
+      {% for region in data.regions %}
+      <article class="region-card">
+        <div class="region-card-head">
+          <div>
+            <h3>{{ region.label }}</h3>
+            <span>{{ region.region }}</span>
+          </div>
+          <div class="region-total">{{ region.total }} <small>predictions / {{ data.window_days }}d</small></div>
+        </div>
+        <div class="dash-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Condition</th>
+                <th class="num">Last {{ data.window_days }}d</th>
+                <th class="num">Baseline/wk</th>
+                <th class="num">z-score</th>
+                <th>7-day trend</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in region.stats %}
+              {% set peak = row.daily|max %}
+              <tr class="is-{{ row.status }}">
+                <td>{{ row.disease }}</td>
+                <td class="num">{{ row.current }}</td>
+                <td class="num">{{ "%.1f"|format(row.baseline_mean) }}</td>
+                <td class="num">{{ "%.1f"|format(row.z_score) }}</td>
+                <td>
+                  <div class="trend-bars" aria-hidden="true">
+                    {% for value in row.daily %}
+                    <span style="height: {{ (5 + (value / peak * 19))|round|int if peak else 5 }}px"></span>
+                    {% endfor %}
+                  </div>
+                </td>
+                <td><span class="status-badge status-{{ row.status }}">{{ row.status }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+
+    <section class="dash-how">
+      <h2>How the signal is calculated</h2>
+      <ol>
+        <li>Every anonymous prediction is stored with a ward code and a timestamp.</li>
+        <li>For each ward and condition we count the last {{ data.window_days }} days.</li>
+        <li>That count is compared with the same ward's previous {{ data.baseline_weeks }} weekly averages.</li>
+        <li>z-score = (this week &minus; baseline mean) &divide; baseline deviation. An alert needs z &ge; {{ data.z_threshold }} and at least {{ data.min_cases }} cases.</li>
+        <li>While a ward is in alert, that condition's probability is multiplied for that ward, so local context shapes the prediction.</li>
+      </ol>
+      <p class="dash-note">
+        <svg class="icon"><use href="#icon-shield"></use></svg>
+        <span>Only ward code, symptom keys, predicted condition and confidence are stored. No names, phone numbers or addresses. This is syndromic early warning, not a lab-confirmed diagnosis; public-health teams confirm with real testing.</span>
+      </p>
+      <p class="dash-sub" style="margin-top: 12px; margin-bottom: 0;">Snapshot generated {{ data.generated_at.replace("T", " ").replace("+00:00", " UTC") }}.</p>
+    </section>
+  </main>
+</body>
+</html>
